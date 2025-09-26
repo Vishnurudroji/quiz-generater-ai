@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Generate Quiz from PDF</title>
+<style>
+body { font-family: Arial, sans-serif; padding: 20px; background: #f5f5f5; }
+.quiz-container { background: #fff; padding: 20px; border-radius: 8px; max-width: 600px; margin: auto; box-shadow: 0 4px 8px rgba(0,0,0,0.1);}
+button { padding: 10px 20px; margin-top: 10px; background: #2e7d32; color: white; border: none; border-radius: 5px; cursor: pointer; }
+button:hover { background: #1b5e20; }
+input[type=file], input[type=number] { margin: 5px 0; padding: 5px; }
+.question { margin-bottom: 10px; font-weight: bold; }
+.option { margin: 5px 0; display:block; }
+.result { margin-top: 20px; font-weight: bold; font-size: 18px; }
+</style>
+</head>
+<body>
+
+<div class="quiz-container">
+  <h1>Generate Quiz</h1>
+  <input type="file" id="pdfFile" accept=".pdf"><br>
+  <input type="number" id="numQuestions" value="5" min="1"><br>
+  <label><input type="checkbox" id="mcq" checked> MCQ</label>
+  <label><input type="checkbox" id="trueFalse" checked> True/False</label>
+  <label><input type="checkbox" id="fillBlank" checked> Fill in the Blank</label><br>
+  <button id="generateBtn">Generate Quiz</button>
+
+  <div id="quiz"></div>
+  <div class="result" id="result"></div>
+</div>
+
+<script>
+const quizContainer = document.getElementById('quiz');
+const resultContainer = document.getElementById('result');
+
+let quizData = [];
+let currentQuestion = 0;
+let score = 0;
+
+// Generate quiz from PDF
+document.getElementById('generateBtn').addEventListener('click', async () => {
+    const fileInput = document.getElementById('pdfFile');
+    if (!fileInput.files.length) {
+        alert("Please select a PDF file");
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('pdf', fileInput.files[0]);
+    formData.append('num_questions', document.getElementById('numQuestions').value);
+
+    const qTypes = [];
+    if (document.getElementById('mcq').checked) qTypes.push('mcq');
+    if (document.getElementById('trueFalse').checked) qTypes.push('true_false');
+    if (document.getElementById('fillBlank').checked) qTypes.push('fill_blank');
+    qTypes.forEach(q => formData.append('question_types', q));
+
+    try {
+        const res = await fetch('http://127.0.0.1:5000/generate_quiz', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (data.error) {
+            quizContainer.innerHTML = `<p style="color:red">${data.error}</p>`;
+            return;
+        }
+        quizData = data.quiz;
+        currentQuestion = 0;
+        score = 0;
+        renderQuestion();
+    } catch (err) {
+        quizContainer.innerHTML = `<p style="color:red">Failed to generate quiz</p>`;
+        console.error(err);
+    }
+});
+
+// Render a single question
+function renderQuestion() {
+    quizContainer.innerHTML = '';
+    resultContainer.innerHTML = '';
+
+    if (currentQuestion >= quizData.length) {
+        resultContainer.textContent = `Quiz Completed! Your score: ${score} / ${quizData.length}`;
+        return;
+    }
+
+    const q = quizData[currentQuestion];
+    const div = document.createElement('div');
+    div.className = 'question';
+    div.innerHTML = `<strong>Q${currentQuestion + 1} (${q.type}):</strong> ${q.question}`;
+    quizContainer.appendChild(div);
+
+    if (q.type === 'mcq' || q.type === 'true_false') {
+        const options = q.type === 'mcq' ? q.options : ['True','False'];
+        options.forEach(opt => {
+            const btn = document.createElement('button');
+            btn.className = 'option';
+            btn.textContent = opt;
+            btn.onclick = () => checkAnswer(opt, q.answer);
+            quizContainer.appendChild(btn);
+        });
+    } else if (q.type === 'fill_blank') {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.placeholder = 'Type your answer';
+        quizContainer.appendChild(input);
+
+        const submitBtn = document.createElement('button');
+        submitBtn.textContent = 'Submit';
+        submitBtn.onclick = () => checkAnswer(input.value, q.answer);
+        quizContainer.appendChild(submitBtn);
+    }
+}
+
+// Check answer and move to next question
+function checkAnswer(answer, correctAnswer) {
+    if (answer.trim().toLowerCase() === correctAnswer.toLowerCase()) score++;
+    currentQuestion++;
+    renderQuestion();
+}
+</script>
+
+</body>
+</html>
